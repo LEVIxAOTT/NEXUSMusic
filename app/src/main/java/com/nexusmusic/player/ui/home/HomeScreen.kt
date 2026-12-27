@@ -1,1050 +1,483 @@
 package com.nexusmusic.player.ui.home
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.nexusmusic.player.ui.theme.NexusColors
+import androidx.compose.ui.unit.*
+import com.nexusmusic.player.core.model.Track
+import com.nexusmusic.player.data.media.MediaStoreMusicRepository
+import com.nexusmusic.player.data.media.artwork.EmbeddedArtworkRepository
+import com.nexusmusic.player.feature.library.components.TrackArtwork
+import com.nexusmusic.player.feature.library.permission.AudioPermissionHandler
+import com.nexusmusic.player.feature.library.permission.rememberAudioPermissionRequester
+import com.nexusmusic.player.feature.playback.LocalPlaybackViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Calendar
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.math.abs
 
-// ============================================================
-// NEXUS MUSIC — HOME SCREEN
-// Design identity: SONIC NOIR
-// ============================================================
+private val placeholders = setOf("", "<unknown>", "unknown", "unknown artist", "unknown album")
+private fun String.isKnown() = trim().lowercase() !in placeholders
+private fun String.orLabel(fallback: String) = if (isKnown()) trim() else fallback
 
-private data class MusicMix(
-    val title: String,
-    val subtitle: String,
-    val colors: List<Color>,
-    val variant: Int
-)
-
-private data class RecentTrack(
-    val title: String,
-    val artist: String,
-    val duration: String,
-    val colors: List<Color>,
-    val variant: Int
-)
-
-private data class NavigationItem(
-    val icon: String,
-    val label: String
-)
-
-// ============================================================
-// SAMPLE CONTENT
-// This will eventually come from the real music library.
-// ============================================================
-
-private val musicMixes = listOf(
-    MusicMix(
-        title = "After Hours",
-        subtitle = "Late night atmosphere",
-        colors = listOf(
-            Color(0xFF654B91),
-            Color(0xFF211A35)
-        ),
-        variant = 0
-    ),
-    MusicMix(
-        title = "Deep Focus",
-        subtitle = "Stay in your zone",
-        colors = listOf(
-            Color(0xFF347C78),
-            Color(0xFF142B30)
-        ),
-        variant = 1
-    ),
-    MusicMix(
-        title = "Golden Hour",
-        subtitle = "A softer kind of sound",
-        colors = listOf(
-            Color(0xFFB08350),
-            Color(0xFF382439)
-        ),
-        variant = 2
-    ),
-    MusicMix(
-        title = "Noir Sessions",
-        subtitle = "Modern electronic",
-        colors = listOf(
-            Color(0xFF76528D),
-            Color(0xFF20172C)
-        ),
-        variant = 3
-    )
-)
-
-private val recentTracks = listOf(
-    RecentTrack(
-        title = "Midnight Echoes",
-        artist = "NEXUS Sessions",
-        duration = "3:42",
-        colors = listOf(
-            Color(0xFF65468A),
-            Color(0xFF201A35)
-        ),
-        variant = 0
-    ),
-    RecentTrack(
-        title = "Slow Motion",
-        artist = "Night Collective",
-        duration = "4:18",
-        colors = listOf(
-            Color(0xFF316D70),
-            Color(0xFF172A31)
-        ),
-        variant = 1
-    ),
-    RecentTrack(
-        title = "Beyond the Lights",
-        artist = "Atmosphere",
-        duration = "3:56",
-        colors = listOf(
-            Color(0xFF9A6740),
-            Color(0xFF39243A)
-        ),
-        variant = 2
-    ),
-    RecentTrack(
-        title = "Silent Horizon",
-        artist = "Noir Collective",
-        duration = "4:12",
-        colors = listOf(
-            Color(0xFF43547D),
-            Color(0xFF171D32)
-        ),
-        variant = 3
-    )
-)
-
-private val navigationItems = listOf(
-    NavigationItem("⌂", "Home"),
-    NavigationItem("⌕", "Explore"),
-    NavigationItem("▤", "Library"),
-    NavigationItem("♡", "Collection")
-)
-
-// ============================================================
-// HOME SCREEN
-// ============================================================
-
+@Suppress("UNUSED_PARAMETER")
 @Composable
-fun HomeScreen() {
+fun HomeScreen(showBottomNavigation: Boolean = true) {
+    val context = LocalContext.current
+    val player = LocalPlaybackViewModel.current
+    val state by player.uiState.collectAsState()
+    val repository = remember(context) { MediaStoreMusicRepository(context.contentResolver) }
+    val art = remember(context) { EmbeddedArtworkRepository(context.applicationContext) }
+    val permission = remember(context) { AudioPermissionHandler(context) }
+    val scope = rememberCoroutineScope()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NexusColors.background)
-    ) {
+    var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var allowed by remember { mutableStateOf(permission.hasAudioPermission()) }
+    var loading by remember { mutableStateOf(allowed) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableIntStateOf(0) }
+    var peek by remember { mutableStateOf<Track?>(null) }
+    var immersive by rememberSaveable { mutableStateOf(false) }
+    var hour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
 
-        // Top system inset
-        Spacer(
-            modifier = Modifier.height(
-                WindowInsets.statusBars
-                    .asPaddingValues()
-                    .calculateTopPadding()
-            )
-        )
-
-        // Ambient background is intentionally subtle.
-        // It does not intercept user interaction.
-        Box(
-            modifier = Modifier.weight(1f)
-        ) {
-
-            AmbientBackground()
-
-            Column(
-                modifier = Modifier.fillMaxSize()
-            ) {
-
-                TopBar()
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                ) {
-
-                    HomeIntroduction()
-
-                    Spacer(Modifier.height(30.dp))
-
-                    FeaturedSection()
-
-                    Spacer(Modifier.height(32.dp))
-
-                    QuickPicksSection()
-
-                    Spacer(Modifier.height(32.dp))
-
-                    RecentlyPlayedSection()
-
-                    Spacer(Modifier.height(28.dp))
-                }
-            }
-        }
-
-        // Compact player
-        NowPlayingDock()
-
-        // App navigation
-        BottomNavigation()
-
-        // Bottom system inset
-        Spacer(
-            modifier = Modifier.height(
-                WindowInsets.navigationBars
-                    .asPaddingValues()
-                    .calculateBottomPadding()
-            )
-        )
-    }
-}
-
-// ============================================================
-// AMBIENT BACKGROUND
-// ============================================================
-
-@Composable
-private fun AmbientBackground() {
-
-    Canvas(
-        modifier = Modifier.fillMaxSize()
-    ) {
-
-        val center = Offset(
-            x = size.width * 0.88f,
-            y = size.height * 0.12f
-        )
-
-        val radius = size.minDimension * 0.72f
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    NexusColors.violet.copy(alpha = 0.15f),
-                    Color.Transparent
-                ),
-                center = center,
-                radius = radius
-            ),
-            center = center,
-            radius = radius
-        )
-
-        drawCircle(
-            color = NexusColors.champagne.copy(alpha = 0.025f),
-            radius = size.width * 0.38f,
-            center = Offset(
-                x = size.width * 0.02f,
-                y = size.height * 0.52f
-            )
-        )
-    }
-}
-
-// ============================================================
-// TOP BAR
-// ============================================================
-
-@Composable
-private fun TopBar() {
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = 22.dp,
-                vertical = 15.dp
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-
-        // NEXUS logo
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            NexusColors.violetBright,
-                            NexusColors.violetDeep
-                        )
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-
-            Text(
-                text = "N",
-                color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(Modifier.width(12.dp))
-
-        Column {
-
-            Text(
-                text = "NEXUS",
-                color = NexusColors.textPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.5.sp
-            )
-
-            Text(
-                text = "M U S I C",
-                color = NexusColors.champagne,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 1.4.sp
-            )
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        // Search
-        RoundIconButton(
-            icon = "⌕"
-        )
-
-        Spacer(Modifier.width(10.dp))
-
-        // Profile
-        RoundIconButton(
-            icon = "N",
-            highlighted = true
-        )
-    }
-}
-
-@Composable
-private fun RoundIconButton(
-    icon: String,
-    highlighted: Boolean = false
-) {
-
-    Surface(
-        shape = CircleShape,
-        color = if (highlighted) {
-            NexusColors.violet.copy(alpha = 0.16f)
-        } else {
-            NexusColors.surfaceRaised
-        },
-        border = BorderStroke(
-            1.dp,
-            if (highlighted) {
-                NexusColors.violet.copy(alpha = 0.35f)
-            } else {
-                NexusColors.border
-            }
-        )
-    ) {
-
-        Box(
-            modifier = Modifier.size(42.dp),
-            contentAlignment = Alignment.Center
-        ) {
-
-            Text(
-                text = icon,
-                color = if (highlighted) {
-                    NexusColors.violetBright
-                } else {
-                    NexusColors.textPrimary
-                },
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Medium
-            )
+    suspend fun load() {
+        loading = true
+        error = null
+        try {
+            tracks = withContext(Dispatchers.IO) { repository.getTracks().distinctBy { it.id } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.localizedMessage ?: "Could not read your music."
+        } finally {
+            loading = false
         }
     }
-}
 
-// ============================================================
-// HOME INTRODUCTION
-// ============================================================
-
-@Composable
-private fun HomeIntroduction() {
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = 22.dp,
-                end = 22.dp,
-                top = 23.dp
-            )
-    ) {
-
-        Text(
-            text = "YOUR MUSIC, YOUR MOMENT",
-            color = NexusColors.champagne,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 2.sp
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        Text(
-            text = "Find your\nnext feeling.",
-            color = NexusColors.textPrimary,
-            fontSize = 39.sp,
-            lineHeight = 44.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-1.5).sp
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        Text(
-            text = "A space for everything you love to hear.",
-            color = NexusColors.textSecondary,
-            fontSize = 14.sp,
-            lineHeight = 21.sp
-        )
+    val ask = rememberAudioPermissionRequester { allowed = it }
+    rememberResumed {
+        allowed = permission.hasAudioPermission()
+        hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     }
-}
+    LaunchedEffect(allowed) {
+        if (allowed) load() else {
+            tracks = emptyList()
+            loading = false
+        }
+    }
+    val refresh: () -> Unit = {
+        if (!allowed) ask() else if (!loading) scope.launch { load() }
+    }
 
-// ============================================================
-// FEATURED SECTION
-// ============================================================
+    // Rescans by itself when songs are added or removed.
+    OnAudioLibraryChanged(enabled = allowed, onChanged = refresh)
 
-@Composable
-private fun FeaturedSection() {
+    // Statistics and previews are computed from the whole library.
+    val artists = remember(tracks) {
+        tracks.filter { it.artist.isKnown() }
+            .groupBy { it.artist.trim().lowercase() }
+            .values.sortedByDescending { it.size }
+    }
+    val albums = remember(tracks) {
+        tracks.filter { it.album.isKnown() }.groupBy { it.albumId }.values.toList()
+    }
 
-    Column {
+    val matches = remember(tracks, query, sort) {
+        val found = tracks.filter {
+            it.title.contains(query.trim(), ignoreCase = true) || it.artist.contains(query.trim(), ignoreCase = true)
+        }
+        when (sort) {
+            1 -> found.sortedBy { it.title.lowercase() }
+            2 -> found.sortedBy { it.artist.lowercase() }
+            3 -> found.sortedBy { it.durationMs }
+            else -> found
+        }
+    }
+    val queueIndex = state.currentQueueIndex
+    val from = (queueIndex + 1).coerceIn(0, state.queue.size)
+    val upNext = state.queue.drop(from).take(5)
+    val list = rememberLazyListState()
+    val pager = rememberPagerState(pageCount = { tracks.size })
 
-        SectionHeader(
-            title = "FEATURED",
-            subtitle = "Selected for your listening"
-        )
+    // Keep Cover Flow centered on the current song.
+    LaunchedEffect(state.currentTrack?.id, tracks) {
+        val page = tracks.indexOfFirst { it.id == state.currentTrack?.id }
+        if (page >= 0 && page != pager.currentPage) {
+            if (abs(page - pager.currentPage) <= 4) pager.animateScrollToPage(page)
+            else pager.scrollToPage(page)
+        }
+    }
 
-        Spacer(Modifier.height(15.dp))
+    Box(Modifier.fillMaxSize().background(Noir.Night)) {
+        AmbientArtwork(state.currentTrack, art)
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp)
-                .height(225.dp)
-                .clip(RoundedCornerShape(25.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF373052),
-                            Color(0xFF222231),
-                            Color(0xFF151620)
-                        )
-                    )
-                )
-        ) {
-
-            // Decorative artwork graphics
-            Canvas(
-                modifier = Modifier.fillMaxSize()
-            ) {
-
-                val center = Offset(
-                    x = size.width * 0.82f,
-                    y = size.height * 0.31f
-                )
-
-                drawCircle(
-                    color = NexusColors.violet.copy(alpha = 0.18f),
-                    radius = size.width * 0.31f,
-                    center = center
-                )
-
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.17f),
-                    radius = size.width * 0.25f,
-                    center = center,
-                    style = Stroke(width = 1.5.dp.toPx())
-                )
-
-                drawCircle(
-                    color = NexusColors.champagne.copy(alpha = 0.30f),
-                    radius = size.width * 0.18f,
-                    center = center,
-                    style = Stroke(width = 1.dp.toPx())
-                )
-
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.10f),
-                    radius = size.width * 0.11f,
-                    center = center
-                )
-
-                drawLine(
-                    color = Color.White.copy(alpha = 0.09f),
-                    start = Offset(
-                        x = size.width * 0.50f,
-                        y = 0f
-                    ),
-                    end = Offset(
-                        x = size.width,
-                        y = size.height
-                    ),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
-
-            // Bottom gradient
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.54f)
+        LazyColumn(state = list, contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp)) {
+            item(key = "header") {
+                Reveal {
+                    Row(Modifier.padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Label("NEXUS", Noir.Peach, 13)
+                            Text(
+                                when (hour) {
+                                    in 5..11 -> "Good morning"
+                                    in 12..16 -> "Good afternoon"
+                                    else -> "Good evening"
+                                },
+                                color = Noir.Ivory, fontSize = 29.sp, fontWeight = FontWeight.Bold
                             )
-                        )
-                    )
-            )
-
-            // Featured information
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(21.dp)
-            ) {
-
-                Text(
-                    text = "NEXUS  /  SELECTION 01",
-                    color = NexusColors.champagne,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.8.sp
-                )
-
-                Spacer(Modifier.height(9.dp))
-
-                Text(
-                    text = "After Hours",
-                    color = Color.White,
-                    fontSize = 29.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(Modifier.height(5.dp))
-
-                Text(
-                    text = "A different side of the night.",
-                    color = Color.White.copy(alpha = 0.78f),
-                    fontSize = 12.sp
-                )
+                        }
+                        RefreshButton(loading, refresh)
+                    }
+                }
             }
 
-            // Featured badge
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(16.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.13f))
-                    .border(
-                        1.dp,
-                        Color.White.copy(alpha = 0.18f),
-                        CircleShape
-                    )
-                    .size(42.dp),
-                contentAlignment = Alignment.Center
-            ) {
-
-                Text(
-                    text = "✦",
-                    color = NexusColors.champagne,
-                    fontSize = 19.sp
-                )
+            item(key = "stats") {
+                AnimatedVisibility(visible = tracks.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 14.dp)) {
+                        listOf("Songs" to tracks.size, "Artists" to artists.size, "Albums" to albums.size)
+                            .forEach { (name, count) ->
+                                Column(Modifier.weight(1f)) {
+                                    RollingNumber(count)
+                                    Label(name, Noir.Grey, 12)
+                                }
+                            }
+                    }
+                }
             }
-        }
-    }
-}
 
-// ============================================================
-// QUICK PICKS
-// ============================================================
-
-@Composable
-private fun QuickPicksSection() {
-
-    Column {
-
-        SectionHeader(
-            title = "MADE FOR YOU",
-            subtitle = "Find the right atmosphere"
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        LazyRow(
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                horizontal = 22.dp
-            ),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-
-            items(
-                items = musicMixes,
-                key = { it.title }
-            ) { mix ->
-
-                MusicMixCard(mix)
+            item(key = "hero") {
+                Reveal(1) {
+                    Box(Modifier.heroParallax(list, heroIndex = 2).padding(22.dp)) {
+                        val current = state.currentTrack
+                        if (current != null) {
+                            HeroStage(
+                                track = current,
+                                art = art,
+                                playing = state.isPlaying,
+                                canPrevious = queueIndex - 1 in state.queue.indices,
+                                onPrevious = { player.playQueueItem(queueIndex - 1) },
+                                onNext = { player.next() },
+                                onOpen = { immersive = true },
+                                overlay = { shown ->
+                                    Column(Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 26.dp, end = 104.dp)) {
+                                        Label(
+                                            if (state.isBuffering) "Buffering" else if (state.isPlaying) "Now playing" else "Paused",
+                                            Noir.Peach, 12
+                                        )
+                                        Label(shown.title.orLabel("Unknown track"), Noir.Ivory, 25)
+                                        Label(shown.artist.orLabel("Unknown artist"), Noir.Grey, 14)
+                                    }
+                                },
+                                controls = {
+                                    PlayPauseButton(
+                                        state.isPlaying, state.isBuffering,
+                                        Modifier.align(Alignment.BottomEnd).padding(20.dp)
+                                    ) { player.togglePlayback() }
+                                }
+                            )
+                        } else {
+                            Notice(
+                                title = when {
+                                    loading -> "Finding your music"
+                                    !allowed -> "Let your music in"
+                                    tracks.isEmpty() -> "No songs found"
+                                    else -> "Ready when you are"
+                                },
+                                message = when {
+                                    loading -> "Reading the audio on this device."
+                                    !allowed -> "Allow audio access to see your songs. If no prompt appears, enable it in Settings."
+                                    tracks.isEmpty() -> "Add audio files to this device, then scan again."
+                                    else -> "${tracks.size} songs are ready to play."
+                                },
+                                action = if (loading) null else if (!allowed) "Allow access" else if (tracks.isEmpty()) "Scan again" else "Start listening",
+                                onClick = {
+                                    if (allowed && tracks.isNotEmpty()) player.playQueue(tracks, 0) else refresh()
+                                }
+                            )
+                        }
+                    }
+                }
             }
-        }
-    }
-}
 
-@Composable
-private fun MusicMixCard(
-    mix: MusicMix
-) {
+            if (state.currentTrack != null) item(key = "wave") { WaveVisualizer(state.isPlaying) }
 
-    Column(
-        modifier = Modifier.width(154.dp)
-    ) {
+            if (loading && tracks.isEmpty()) item(key = "loading") { SkeletonRows() }
 
-        CoverArtwork(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(145.dp),
-            colors = mix.colors,
-            variant = mix.variant
-        )
-
-        Spacer(Modifier.height(11.dp))
-
-        Text(
-            text = mix.title,
-            color = NexusColors.textPrimary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(Modifier.height(4.dp))
-
-        Text(
-            text = mix.subtitle,
-            color = NexusColors.textSecondary,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-// ============================================================
-// RECENTLY PLAYED
-// ============================================================
-
-@Composable
-private fun RecentlyPlayedSection() {
-
-    Column {
-
-        SectionHeader(
-            title = "RECENTLY PLAYED",
-            subtitle = "Your listening history"
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        Column(
-            modifier = Modifier.padding(horizontal = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-
-            recentTracks.forEach { track ->
-
-                RecentTrackRow(track)
+            error?.let { message ->
+                item(key = "error") {
+                    Box(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
+                        Notice("Library not updated", message, "Try again", refresh)
+                    }
+                }
             }
-        }
-    }
-}
 
-@Composable
-private fun RecentTrackRow(
-    track: RecentTrack
-) {
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(17.dp))
-            .background(NexusColors.surface)
-            .border(
-                width = 1.dp,
-                color = NexusColors.border,
-                shape = RoundedCornerShape(17.dp)
-            )
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-
-        CoverArtwork(
-            modifier = Modifier.size(52.dp),
-            colors = track.colors,
-            variant = track.variant
-        )
-
-        Spacer(Modifier.width(13.dp))
-
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-
-            Text(
-                text = track.title,
-                color = NexusColors.textPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(Modifier.height(4.dp))
-
-            Text(
-                text = track.artist,
-                color = NexusColors.textSecondary,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Text(
-            text = track.duration,
-            color = NexusColors.textMuted,
-            fontSize = 11.sp
-        )
-
-        Spacer(Modifier.width(13.dp))
-
-        Text(
-            text = "•••",
-            color = NexusColors.textSecondary,
-            fontSize = 17.sp
-        )
-    }
-}
-
-// ============================================================
-// SECTION HEADER
-// ============================================================
-
-@Composable
-private fun SectionHeader(
-    title: String,
-    subtitle: String
-) {
-
-    Column(
-        modifier = Modifier.padding(horizontal = 22.dp)
-    ) {
-
-        Text(
-            text = title,
-            color = NexusColors.textPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp
-        )
-
-        Spacer(Modifier.height(5.dp))
-
-        Text(
-            text = subtitle,
-            color = NexusColors.textSecondary,
-            fontSize = 11.sp
-        )
-    }
-}
-
-// ============================================================
-// ARTWORK COMPONENT
-// ============================================================
-
-@Composable
-private fun CoverArtwork(
-    modifier: Modifier = Modifier,
-    colors: List<Color>,
-    variant: Int
-) {
-
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(17.dp))
-            .background(
-                Brush.linearGradient(colors)
-            )
-    ) {
-
-        Canvas(
-            modifier = Modifier.fillMaxSize()
-        ) {
-
-            val center = Offset(
-                x = size.width * if (variant % 2 == 0) 0.70f else 0.30f,
-                y = size.height * 0.35f
-            )
-
-            drawCircle(
-                color = Color.White.copy(alpha = 0.17f),
-                radius = size.minDimension * 0.28f,
-                center = center
-            )
-
-            drawCircle(
-                color = Color.White.copy(alpha = 0.16f),
-                radius = size.minDimension * 0.39f,
-                center = center,
-                style = Stroke(width = 1.dp.toPx())
-            )
-
-            drawCircle(
-                color = NexusColors.champagne.copy(alpha = 0.42f),
-                radius = size.minDimension * 0.15f,
-                center = center,
-                style = Stroke(width = 1.2.dp.toPx())
-            )
-
-            drawLine(
-                color = Color.White.copy(alpha = 0.12f),
-                start = Offset(
-                    x = 0f,
-                    y = size.height * 0.80f
-                ),
-                end = Offset(
-                    x = size.width,
-                    y = size.height * 0.20f
-                ),
-                strokeWidth = 1.dp.toPx()
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.16f)
-                        )
-                    )
-                )
-        )
-    }
-}
-
-// ============================================================
-// COMPACT NOW PLAYING DOCK
-// ============================================================
-
-@Composable
-private fun NowPlayingDock() {
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = 14.dp,
-                vertical = 6.dp
-            ),
-        shape = RoundedCornerShape(19.dp),
-        color = NexusColors.surfaceRaised,
-        border = BorderStroke(
-            1.dp,
-            NexusColors.border
-        )
-    ) {
-
-        Column {
-
-            Row(
-                modifier = Modifier.padding(11.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                CoverArtwork(
-                    modifier = Modifier.size(44.dp),
-                    colors = listOf(
-                        Color(0xFF60477B),
-                        Color(0xFF211C35)
-                    ),
-                    variant = 0
-                )
-
-                Spacer(Modifier.width(11.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-
-                    Text(
-                        text = "Nothing playing",
-                        color = NexusColors.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    Spacer(Modifier.height(3.dp))
-
-                    Text(
-                        text = "Choose music from your library",
-                        color = NexusColors.textSecondary,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            if (tracks.isNotEmpty()) {
+                item(key = "actions") {
+                    Reveal(2) {
+                        Row(Modifier.padding(horizontal = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Pill("Play all", filled = true, Modifier.weight(1f)) { player.playQueue(tracks, 0) }
+                            Pill("Play shuffled", filled = false, Modifier.weight(1f)) { player.playQueue(tracks.shuffled(), 0) }
+                        }
+                    }
                 }
 
-                Text(
-                    text = "♡",
-                    color = NexusColors.champagne,
-                    fontSize = 23.sp
-                )
+                item(key = "covers") {
+                    Reveal(3) {
+                        CoverFlow(tracks, art, pager) { player.playQueue(tracks, it) }
+                    }
+                }
 
-                Spacer(Modifier.width(20.dp))
+                if (artists.isNotEmpty()) item(key = "artists") {
+                    Reveal {
+                        Column {
+                            Heading("Your artists")
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 22.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                items(artists.take(12), key = { it.first().id }) { songs ->
+                                    Column(
+                                        Modifier.width(86.dp).press { player.playQueue(songs, 0) },
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(Modifier.border(2.dp, Noir.Glow, CircleShape).padding(5.dp)) {
+                                            Art(songs.first(), art, Modifier.size(76.dp).clip(CircleShape), 38.dp)
+                                        }
+                                        Label(songs.first().artist.trim(), Noir.Ivory, 12, Modifier.padding(top = 8.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
-                Text(
-                    text = "▶",
-                    color = NexusColors.textPrimary,
-                    fontSize = 17.sp
-                )
+                if (albums.isNotEmpty()) item(key = "albums") {
+                    Reveal {
+                        Column {
+                            Heading("Albums")
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 22.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                items(albums.take(12), key = { it.first().id }) { songs ->
+                                    val names = songs.map { it.artist.orLabel("Unknown artist") }.distinct()
+                                    Column(Modifier.width(148.dp).press { player.playQueue(songs, 0) }) {
+                                        Art(songs.first(), art, Modifier.size(148.dp), 22.dp)
+                                        Label(songs.first().album.trim(), Noir.Ivory, 15, Modifier.padding(top = 10.dp))
+                                        Label(names.singleOrNull() ?: "Various artists", Noir.Grey, 12)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "songs-heading") {
+                    Heading(
+                        "Songs",
+                        if (matches.size <= 6 || query.isNotBlank()) null else if (showAll) "Show less" else "Show all"
+                    ) { showAll = !showAll }
+                }
+                item(key = "song-tools") {
+                    Column {
+                        SearchField(query) { query = it }
+                        SortBar(sort) { sort = it }
+                        if (matches.isEmpty()) Label("No songs match your search", Noir.Grey, 14, Modifier.padding(22.dp))
+                    }
+                }
+                itemsIndexed(if (showAll || query.isNotBlank()) matches else matches.take(6), key = { _, t -> "song-${t.id}" }) { i, track ->
+                    Reveal(if (i < 6) i else 0) {
+                        SongRow(track, art, state.currentTrack?.id == track.id, state.isPlaying, null, onHold = { peek = track }) {
+                            player.playQueue(matches, i)
+                        }
+                    }
+                }
             }
 
-            // Decorative timeline placeholder.
-            // Real playback progress will be connected to Media3.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(NexusColors.surfaceHighlight)
-            ) {
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.02f)
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .background(NexusColors.violet)
-                )
+            if (upNext.isNotEmpty()) {
+                item(key = "next-heading") { Heading("Up next") }
+                itemsIndexed(upNext, key = { i, t -> "next-${from + i}-${t.id}" }) { i, track ->
+                    SongRow(track, art, current = false, playing = false, from + i + 1, onHold = { peek = track }) {
+                        player.playQueueItem(from + i)
+                    }
+                }
             }
+        }
+
+        val pastHero by remember { derivedStateOf { list.firstVisibleItemIndex > 2 } }
+        FloatingNowPlaying(
+            visible = pastHero, track = state.currentTrack, art = art, playing = state.isPlaying,
+            modifier = Modifier.align(Alignment.TopCenter),
+            onToggle = { player.togglePlayback() },
+            onOpen = { immersive = true }
+        )
+        ImmersivePlayer(
+            visible = immersive, track = state.currentTrack, art = art,
+            playing = state.isPlaying, buffering = state.isBuffering,
+            canPrevious = queueIndex - 1 in state.queue.indices,
+            onPrevious = { player.playQueueItem(queueIndex - 1) },
+            onToggle = { player.togglePlayback() },
+            onNext = { player.next() },
+            onClose = { immersive = false }
+        )
+        QuickLook(peek, art, onDismiss = { peek = null }) { chosen ->
+            val index = tracks.indexOfFirst { it.id == chosen.id }
+            if (index >= 0) player.playQueue(tracks, index)
         }
     }
 }
 
-// ============================================================
-// BOTTOM NAVIGATION
-// ============================================================
+@Composable
+private fun CoverFlow(tracks: List<Track>, art: EmbeddedArtworkRepository, pager: PagerState, onPlay: (Int) -> Unit) {
+    Column {
+        Heading("Cover flow")
+        BoxWithConstraints {
+            val side = ((maxWidth - 210.dp) / 2).coerceAtLeast(0.dp)
+            HorizontalPager(
+                state = pager,
+                contentPadding = PaddingValues(horizontal = side),
+                key = { tracks.getOrNull(it)?.id ?: it }
+            ) { page ->
+                val track = tracks.getOrNull(page) ?: return@HorizontalPager
+                Column(
+                    Modifier.coverFlow(pager, page).press { onPlay(page) }.padding(horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Art(
+                        track, art,
+                        Modifier.fillMaxWidth().aspectRatio(1f).shadow(16.dp, RoundedCornerShape(24.dp)),
+                        24.dp, 512
+                    )
+                    Label(track.title.orLabel("Unknown track"), Noir.Ivory, 15, Modifier.padding(top = 12.dp))
+                    Label(track.artist.orLabel("Unknown artist"), Noir.Grey, 12)
+                }
+            }
+        }
+        PageIndicator(pager)
+    }
+}
 
 @Composable
-private fun BottomNavigation() {
+private fun Art(track: Track, art: EmbeddedArtworkRepository, modifier: Modifier, corner: Dp, pixels: Int = 256) {
+    TrackArtwork(
+        track = track, repository = art, modifier = modifier,
+        contentDescription = "Artwork for ${track.title}", cornerRadius = corner,
+        maxDimensionPx = pixels, animatedFallback = false
+    )
+}
 
+@Composable
+private fun SongRow(
+    track: Track, art: EmbeddedArtworkRepository, current: Boolean,
+    playing: Boolean, position: Int?, onHold: () -> Unit = {}, onClick: () -> Unit
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(65.dp)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceAround,
+        Modifier.padding(horizontal = 12.dp).fillMaxWidth().tapAndHold(onClick, onHold)
+            .selectionGlow(current).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-
-        navigationItems.forEachIndexed { index, item ->
-
-            val selected = index == 0
-
-            NavigationDestination(
-                item = item,
-                selected = selected
-            )
+        if (position != null) Text("$position", color = Noir.Grey, fontSize = 12.sp, modifier = Modifier.width(32.dp))
+        Art(track, art, Modifier.size(54.dp), 15.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Label(track.title.orLabel("Unknown track"), if (current) Noir.Peach else Noir.Ivory, 15)
+            Label(track.artist.orLabel("Unknown artist"), Noir.Grey, 12)
+        }
+        if (current) PlayingBars(playing) else {
+            val seconds = track.durationMs.coerceAtLeast(0L) / 1000
+            Text("%d:%02d".format(seconds / 60, seconds % 60), color = Noir.Grey, fontSize = 12.sp)
         }
     }
 }
 
 @Composable
-private fun NavigationDestination(
-    item: NavigationItem,
-    selected: Boolean
-) {
-
-    val color = if (selected) {
-        NexusColors.violetBright
-    } else {
-        NexusColors.textMuted
+private fun Notice(title: String, message: String, action: String?, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Noir.Card).padding(26.dp)) {
+        Text(title, color = Noir.Ivory, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(message, color = Noir.Grey, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
+        if (action != null) Pill(action, filled = true, Modifier.fillMaxWidth(), onClick)
     }
+}
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+@Composable
+private fun Pill(label: String, filled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.press(onClick).clip(CircleShape)
+            .background(if (filled) Noir.Glow else SolidColor(Noir.Card)).padding(vertical = 15.dp),
+        contentAlignment = Alignment.Center
     ) {
+        Text(label, color = if (filled) Noir.Night else Noir.Ivory, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+}
 
-        Text(
-            text = item.icon,
-            color = color,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Medium
-        )
+@Composable
+private fun Heading(title: String, action: String? = null, onAction: () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 34.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, color = Noir.Ivory, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        if (action != null) Text(action, color = Noir.Peach, fontSize = 13.sp, modifier = Modifier.press(onAction).padding(8.dp))
+    }
+}
 
-        Spacer(Modifier.height(3.dp))
+@Composable
+private fun Label(text: String, color: Color, size: Int, modifier: Modifier = Modifier) {
+    Text(
+        text, modifier = modifier, color = color, fontSize = size.sp,
+        fontWeight = if (size >= 15) FontWeight.SemiBold else FontWeight.Normal,
+        maxLines = 1, overflow = TextOverflow.Ellipsis
+    )
+}
 
-        Text(
-            text = item.label,
-            color = color,
-            fontSize = 9.sp,
-            fontWeight = if (selected) {
-                FontWeight.SemiBold
-            } else {
-                FontWeight.Normal
+@Composable
+private fun OnAudioLibraryChanged(enabled: Boolean, onChanged: () -> Unit) {
+    val resolver = LocalContext.current.contentResolver
+    val callback by rememberUpdatedState(onChanged)
+    var version by remember { mutableIntStateOf(0) }
+    DisposableEffect(resolver, enabled) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                version++
             }
-        )
+        }
+        if (enabled) {
+            resolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer)
+        }
+        onDispose { resolver.unregisterContentObserver(observer) }
+    }
+    // Waits for a burst of changes to finish before scanning once.
+    LaunchedEffect(version) {
+        if (version > 0) {
+            delay(1200.milliseconds)
+            callback()
+        }
     }
 }
