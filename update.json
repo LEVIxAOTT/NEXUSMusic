@@ -1,8 +1,8 @@
 {
-  "versionCode": 2,
-  "versionName": "1.0.1",
-  "releaseTag": "v1.0.1",
-  "apkFile": "NEXUS-Music-v1.0.1.apk",
-  "releaseNotes": "NEXUS Music v1.0.1. First automatic update test release.",
-  "downloadUrl": "https://github.com/LEVIxAOTT/NEXUSMusic/releases/download/v1.0.1/NEXUS-Music-v1.0.1.apk"
+  "versionCode": 3,
+  "versionName": "1.0.2",
+  "releaseTag": "v1.0.2",
+  "apkFile": "NEXUS-Music-v1.0.2.apk",
+  "releaseNotes": "NEXUS Music v1.0.2. First automatic update test release.",
+  "downloadUrl": "https://github.com/LEVIxAOTT/NEXUSMusic/releases/download/v1.0.2/NEXUS-Music-v1.0.2.apk"
 }
