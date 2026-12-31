@@ -1,8 +1,8 @@
 {
-  "versionCode": 4,
-  "versionName": "1.0.3",
-  "releaseTag": "v1.0.3",
-  "apkFile": "NEXUS-Music-v1.0.3.apk",
-  "releaseNotes": "NEXUS Music v1.0.3. Introduced selected-folder music library support, improved Home and Library integration, shared library state management, and metadata handling.",
-  "downloadUrl": "https://github.com/LEVIxAOTT/NEXUSMusic/releases/download/v1.0.3/NEXUS-Music-v1.0.3.apk"
+  "versionCode": 5,
+  "versionName": "1.0.4",
+  "releaseTag": "v1.0.4",
+  "apkFile": "NEXUS-Music-v1.0.4.apk",
+  "releaseNotes": "NEXUS Music v1.0.4. Introduced a refreshed launcher icon, separated About and Update screens, and improved the Settings experience.",
+  "downloadUrl": "https://github.com/LEVIxAOTT/NEXUSMusic/releases/download/v1.0.4/NEXUS-Music-v1.0.4.apk"
 }
